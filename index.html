@@ -41,6 +41,7 @@ h2{font-size:20px;margin:0 0 8px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .stats .card{margin:0}
 #toast{position:fixed;bottom:20px;inset-inline:16px;background:#14285A;color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:9}
+footer{text-align:center;padding:16px;color:#555E7A;font-size:15px}
 textarea{width:100%;min-height:120px;direction:ltr}
 #print{display:none}
 nav{display:flex;flex-wrap:wrap;gap:4px}
@@ -63,7 +64,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px}
  #orders td:last-child{grid-column:1/-1}
 }
 @media print{
- header,main,#toast{display:none!important}
+ header,main,footer,#toast{display:none!important}
  body{background:#fff;color:#000}
  #print{display:block;width:72mm;margin:0 auto;font-size:13px;text-align:center}
  #print table td{border-bottom:1px dashed #000;padding:3px 0;color:#000}
@@ -74,6 +75,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px}
 <body>
 <header><strong>أمان</strong><nav id="nav"></nav></header>
 <main id="app"></main>
+<footer>تم تصميم البرنامج بواسطة <b>عبدالله أشرف</b></footer>
 <div id="toast" role="status" hidden></div>
 <div id="print"></div>
 <datalist id="dl"></datalist>

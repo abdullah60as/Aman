@@ -18,7 +18,7 @@ const r2 = n => Math.round(n * 100) / 100;
 const sum = (a, f) => r2(a.reduce((t, x) => t + f(x), 0));
 const day = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const TYPES = { shop: 'طلبات مشتريات', merchant: 'شحنة تاجر', errand: 'مشوار أو طرد' };
-const STATUS = { out: 'مع المندوب', delivered: 'الفلوس عليه', collected: 'اتحصل', cancelled: 'ملغي' };
+const STATUS = { pending: 'عندي (لسه ما اتسلمش للمندوب)', out: 'مع المندوب', delivered: 'الفلوس عليه', collected: 'اتحصل', cancelled: 'ملغي' };
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -53,7 +53,7 @@ const VIEWS = { new: 'أوردر جديد', orders: 'الأوردرات', courie
 let view = 'new', draft = newDraft(), filter = 'open', range = { from: day(Date.now()), to: day(Date.now()) }, search = '', armed = '';
 
 function newDraft(type = 'shop') {
-  return { type, phone: '', name: '', area: Object.keys(db.settings.areas)[0] || '', address: '', courier: db.couriers.find(c => c.active)?.id || '', note: '',
+  return { type, phone: '', name: '', area: Object.keys(db.settings.areas)[0] || '', address: '', courier: '', note: '',
     items: [item()], fromArea: '', fee: String(Object.values(db.settings.areas)[0] ?? 0), extras: 0, merchant: '', amount: '', from: '', to: '' };
 }
 // التوصيل = سعر منطقة التسليم، ولو الاستلام من منطقة تانية يتضاف سعرها كمان
@@ -106,8 +106,8 @@ const screens = {
       ${field('name', 'الاسم')}
       <label>${d.type === 'shop' ? 'المنطقة' : 'منطقة التسليم'}<select data-f="area">${options(Object.keys(db.settings.areas).map(a => [a, a]), d.area)}</select></label>
       ${field('address', 'العنوان')}
-      <label>المندوب<select data-f="courier">${options([['', 'اختار المندوب'], ...cs.map(c => [c.id, c.name])], d.courier)}</select></label>
-      ${cs.length ? '' : '<div class="note">ضيف المناديب الأول من شاشة المناديب.</div>'}
+      <label>المندوب<select data-f="courier">${options([['', 'لسه (الأوردر يفضل عندي)'], ...cs.map(c => [c.id, c.name])], d.courier)}</select></label>
+      
       ${field('note', 'ملاحظات')}
     </section></div>
     <section class="card"><div id="totals"></div>
@@ -116,15 +116,18 @@ const screens = {
   },
 
   orders() {
-    const open = o => o.status === 'out' || o.status === 'delivered';
+    const open = o => o.status === 'pending' || o.status === 'out' || o.status === 'delivered';
     const list = db.orders.filter(o => filter === 'all' || (filter === 'open' ? open(o) : o.status === filter)).slice().reverse();
-    const tabs = [['open', 'المفتوحة'], ['out', 'مع المندوب'], ['delivered', 'الفلوس عليه'], ['collected', 'اتحصل'], ['all', 'الكل']];
+    const tabs = [['open', 'المفتوحة'], ['pending', 'عندي'], ['out', 'مع المندوب'], ['delivered', 'الفلوس عليه'], ['collected', 'اتحصل'], ['all', 'الكل']];
     return `<div class="row">${tabs.map(([k, v]) => `<button data-act="filter" data-v="${k}" class="${filter === k ? 'go' : ''}">${v}</button>`).join('')}</div>
     <div class="card scroll">${list.length ? `<table id="orders"><tr><th>رقم</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr>${list.map(o => `<tr>
       <td data-l="رقم">${o.id}<br><small>${day(o.t)}<br>${TYPES[o.type]}</small></td><td data-l="العميل">${esc(o.name)}<br><small dir="ltr">${esc(o.phone)}</small></td><td data-l="المندوب">${esc(cname(o.courier))}</td>
       <td data-l="الإجمالي">${total(o)}${unpriced(o) ? '<br><small class="warn">فيه سعر ناقص</small>' : ''}</td><td data-l="الحالة" class="${o.status === 'delivered' ? 'warn' : ''}">${STATUS[o.status]}</td>
       <td><div class="row">
-        ${o.status === 'out' ? `<button class="sm" data-act="edit" data-v="${o.id}">تعديل / الأسعار</button><button class="sm go" data-act="delivered" data-v="${o.id}">اتسلم</button><button class="sm" data-act="cancel" data-v="${o.id}">${armed === 'c' + o.id ? 'أكد الإلغاء' : 'إلغاء'}</button>` : ''}
+        ${o.status === 'pending' ? `<select id="as-${o.id}" aria-label="المندوب">${options([['', 'اختار المندوب'], ...db.couriers.filter(c => c.active).map(c => [c.id, c.name])], '')}</select><button class="sm go" data-act="assign" data-v="${o.id}">سلمته للمندوب</button>` : ''}
+        ${o.status === 'pending' || o.status === 'out' ? `<button class="sm" data-act="edit" data-v="${o.id}">تعديل / الأسعار</button>` : ''}
+        ${o.status === 'out' ? `<button class="sm go" data-act="delivered" data-v="${o.id}">اتسلم للعميل</button>` : ''}
+        ${o.status === 'pending' || o.status === 'out' ? `<button class="sm" data-act="cancel" data-v="${o.id}">${armed === 'c' + o.id ? 'أكد الإلغاء' : 'إلغاء'}</button>` : ''}
         ${o.status === 'delivered' ? `<button class="sm go" data-act="collect" data-v="${o.id}">استلمت الفلوس</button>` : ''}
         ${done(o) ? `<button class="sm" data-act="undo" data-v="${o.id}">${armed === 'u' + o.id ? 'أكد الرجوع' : 'رجّعه خطوة'}</button>` : ''}
         <button class="sm" data-act="print" data-v="${o.id}">شيك العميل</button><button class="sm" data-act="slip" data-v="${o.id}">ورقة المندوب</button>
@@ -201,10 +204,10 @@ function saveOrder(print) {
   const d = draft, phone = digits(d.phone);
   const items = d.type === 'shop' ? d.items.filter(i => i.name.trim()).map(i => ({ ...i, name: i.name.trim() })) : [];
   if (phone.length < 8) return toast('اكتب رقم تليفون العميل');
-  if (!d.courier) return toast('اختار المندوب');
   if (d.type === 'shop' && !items.length) return toast('اكتب صنف واحد على الأقل');
   const old = db.orders.find(o => o.id === d.id);
-  const o = { ...d, phone, items, courier: Number(d.courier), id: old ? old.id : ++db.seq, t: old ? old.t : Date.now(), status: 'out',
+  const courierId = d.courier ? Number(d.courier) : '';
+  const o = { ...d, phone, items, courier: courierId, id: old ? old.id : ++db.seq, t: old ? old.t : Date.now(), status: courierId ? (old && old.status !== 'pending' ? old.status : 'out') : 'pending',
     extraFee: old ? old.extraFee : db.settings.extra, pct: old ? old.pct : db.settings.pct };
   if (old) db.orders[db.orders.indexOf(old)] = o; else db.orders.push(o);
   db.customers[phone] = { name: d.name, area: d.area, address: d.address };
@@ -215,11 +218,10 @@ function saveOrder(print) {
   });
   save();
   draft = newDraft();
-  draft.courier = o.courier;
   filter = 'open';
-  go(print ? 'new' : 'orders');
-  toast('اتحفظ أوردر رقم ' + o.id);
   if (print) printOrder(o, false);
+  go(print ? 'new' : 'orders');
+  toast('اتحفظ أوردر رقم ' + o.id + (courierId ? '' : ' (عندك لحد ما تسلمه لمندوب)'));
 }
 
 function printOrder(o, slip) {
@@ -229,11 +231,11 @@ function printOrder(o, slip) {
     return row(label + (slip && i.place ? `<br><small>من: ${esc(i.place)}</small>` : ''), filled(i.sell) ? num(i.sell) : '......');
   }).join('') + (o.type === 'merchant' ? row('قيمة الشحنة (' + esc(o.merchant) + ')', num(o.amount)) : '') + row('التوصيل', delivery(o));
   $('#print').innerHTML = `<div style="font-size:26px;font-weight:800">أمان</div><div>ثقة • سرعة</div><div dir="ltr"><b>01133212919</b></div><div>المقارق، جنب مطعم البرنس للمشويات</div>
-    <p style="text-align:right">${slip ? '<b>ورقة المندوب</b><br>' : ''}أوردر ${o.id} - ${day(o.t)}<br>العميل: ${esc(o.name)}<br>التليفون: ${esc(o.phone)}<br>العنوان: ${esc(o.area)} ${esc(o.address)}<br>المندوب: ${esc(cname(o.courier))}
+    <p style="text-align:right">${slip ? '<b>ورقة المندوب</b><br>' : ''}أوردر ${o.id} - ${day(o.t)}<br>العميل: ${esc(o.name)}<br>التليفون: ${esc(o.phone)}<br>العنوان: ${esc(o.area)} ${esc(o.address)}<br>${o.courier ? 'المندوب: ' + esc(cname(o.courier)) : ''}
     ${o.fromArea ? '<br>منطقة الاستلام: ' + esc(o.fromArea) : ''}${o.from ? '<br>من: ' + esc(o.from) : ''}${o.to ? '<br>إلى: ' + esc(o.to) : ''}${o.note ? '<br>ملاحظات: ' + esc(o.note) : ''}</p>
     <table style="width:100%;border-collapse:collapse">${rows}</table>
     <p style="font-size:18px"><b>الإجمالي: ${total(o)} ج${unpriced(o) ? ' + الأسعار الناقصة' : ''}</b></p><div>شكراً لتعاملكم مع أمان</div>`;
-  setTimeout(() => window.print(), 100);
+  window.print();
 }
 
 /* ===== الأزرار ===== */
@@ -253,6 +255,7 @@ const acts = {
   saveOrder: v => saveOrder(v === 'print'),
   filter: v => { filter = v; render(); },
   edit: v => { draft = JSON.parse(JSON.stringify(byId(v))); if (!draft.items.length) draft.items = [item()]; draft.feeEdited = true; go('new'); },
+  assign: v => { const id = $('#as-' + v).value; if (!id) return toast('اختار المندوب الأول'); const o = byId(v); o.courier = Number(id); o.status = 'out'; save(); render(); toast('الأوردر اتسجل على ' + cname(o.courier)); },
   delivered: v => { const o = byId(v); if (unpriced(o)) return toast('اكتب سعر الشراء وسعر البيع الناقصة الأول'); o.status = 'delivered'; save(); render(); },
   collect: v => { const o = byId(v); if (o.status !== 'delivered') return; o.status = 'collected'; addLedger(o.courier, 'receive', total(o), o.id); save(); render(); },
   undo: v => { if (!confirmed('u' + v)) return; const o = byId(v);
@@ -261,7 +264,7 @@ const acts = {
   cancel: v => { if (!confirmed('c' + v)) return; byId(v).status = 'cancelled'; save(); render(); },
   print: v => printOrder(byId(v), false),
   slip: v => printOrder(byId(v), true),
-  addCourier: () => { const n = $('#newCourier').value.trim(); if (!n) return toast('اكتب اسم المندوب'); const c = { id: Date.now(), name: n, active: true }; db.couriers.push(c); if (!draft.courier) draft.courier = c.id; save(); render(); },
+  addCourier: () => { const n = $('#newCourier').value.trim(); if (!n) return toast('اكتب اسم المندوب'); const c = { id: Date.now(), name: n, active: true }; db.couriers.push(c); save(); render(); },
   toggle: v => { const c = courier(Number(v)); c.active = !c.active; if (!c.active && Number(draft.courier) === c.id) draft.courier = ''; save(); render(); },
   float: v => money(v, 'float', 1),
   receive: v => money(v, 'receive', 1),
