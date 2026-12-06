@@ -74,21 +74,25 @@ const screens = {
     const d = draft;
     const cs = db.couriers.filter(c => c.active || c.id === d.courier);
     const itemRows = d.items.map((it, i) => `<tr>
-      <td><input class="nm" list="dl" data-i="${i}" data-k="name" aria-label="الصنف" placeholder="الصنف" value="${esc(it.name)}"></td>
-      <td><input data-i="${i}" data-k="qty" aria-label="العدد" inputmode="decimal" value="${esc(it.qty)}"></td>
-      <td><input data-i="${i}" data-k="place" aria-label="من فين" value="${esc(it.place)}"></td>
-      <td><input data-i="${i}" data-k="buy" aria-label="سعر الشرا للوحدة" inputmode="decimal" value="${esc(it.buy)}"></td>
-      <td><input data-i="${i}" data-k="sell" aria-label="سعر البيع للوحدة" inputmode="decimal" value="${esc(it.sell)}"></td>
+      <td data-l="الصنف"><input class="nm" list="dl" data-i="${i}" data-k="name" aria-label="الصنف" placeholder="الصنف" value="${esc(it.name)}"></td>
+      <td data-l="العدد"><input data-i="${i}" data-k="qty" aria-label="العدد" inputmode="decimal" value="${esc(it.qty)}"></td>
+      <td data-l="من فين"><input data-i="${i}" data-k="place" aria-label="من فين" value="${esc(it.place)}"></td>
+      <td data-l="سعر الشراء"><input data-i="${i}" data-k="buy" aria-label="سعر الشراء للوحدة" inputmode="decimal" value="${esc(it.buy)}"></td>
+      <td data-l="سعر البيع"><input data-i="${i}" data-k="sell" aria-label="سعر البيع للوحدة" inputmode="decimal" value="${esc(it.sell)}"></td>
       <td><button class="sm" data-act="delItem" data-v="${i}" aria-label="امسح الصنف">✕</button></td></tr>`).join('');
     const body = {
-      shop: `<h2>النوتة</h2><div class="scroll"><table id="items"><tr><th>الصنف</th><th>العدد</th><th>من فين</th><th>شرا (للواحد)</th><th>بيع (للواحد)</th><th></th></tr>${itemRows}</table></div>
+      shop: `<h2>النوتة</h2><div class="scroll"><table id="items"><tr><th>الصنف</th><th>العدد</th><th>من فين</th><th>سعر الشراء (للواحد)</th><th>سعر البيع (للواحد)</th><th></th></tr>${itemRows}</table></div>
         <div class="row"><button data-act="addItem">+ صنف</button></div>`,
-      merchant: `<h2>شحنة تاجر</h2><p>بيانات العميل على اليمين هي بيانات المستلم.</p><div class="row">${field('merchant', 'اسم التاجر')}${field('amount', 'المبلغ المطلوب تحصيله للتاجر', 'inputmode="decimal"')}</div><div class="row">${field('from', 'استلام من')}</div>`,
+      merchant: `<h2>شحنة تاجر</h2><p>بيانات العميل هي بيانات المستلم.</p><div class="row">${field('merchant', 'اسم التاجر')}${field('amount', 'المبلغ المطلوب تحصيله للتاجر', 'inputmode="decimal"')}</div><div class="row">${field('from', 'استلام من')}</div>`,
       errand: `<h2>مشوار أو طرد</h2><div class="row">${field('from', 'من فين')}${field('to', 'لفين')}</div>`
     }[d.type];
     return `${d.id ? `<div class="note">بتعدل أوردر رقم ${d.id} <button class="sm" data-act="fresh">سيبه وافتح جديد</button></div>` : ''}
     <div class="row">${Object.entries(TYPES).map(([k, v]) => `<button data-act="type" data-v="${k}" class="${d.type === k ? 'go' : ''}">${v}</button>`).join('')}</div>
-    <div class="two"><section class="card"><h2>العميل</h2>
+    <div class="two"><section class="card">${body}
+      <div class="row">${field('fee', 'التوصيل', 'inputmode="decimal"')}
+        <button data-act="extra" data-v="1">+ مكان إضافي (${db.settings.extra})</button><button data-act="extra" data-v="-1" aria-label="شيل مكان إضافي">−</button></div>
+    </section>
+    <section class="card"><h2>العميل</h2>
       ${field('phone', 'رقم التليفون', 'type="tel" dir="ltr" autocomplete="off"')}
       <div id="known"></div>
       ${field('name', 'الاسم')}
@@ -97,12 +101,10 @@ const screens = {
       <label>المندوب<select data-f="courier">${options([['', 'اختار المندوب'], ...cs.map(c => [c.id, c.name])], d.courier)}</select></label>
       ${cs.length ? '' : '<div class="note">ضيف المناديب الأول من شاشة المناديب.</div>'}
       ${field('note', 'ملاحظات')}
-    </section><section class="card">${body}
-      <div class="row">${field('fee', 'التوصيل', 'inputmode="decimal"')}
-        <button data-act="extra" data-v="1">+ مكان إضافي (${db.settings.extra})</button><button data-act="extra" data-v="-1" aria-label="شيل مكان إضافي">−</button></div>
-      <div id="totals"></div>
+    </section></div>
+    <section class="card"><div id="totals"></div>
       <div class="row"><button class="go" data-act="saveOrder" data-v="print">حفظ وطباعة</button><button data-act="saveOrder">حفظ بس</button></div>
-    </section></div>`;
+    </section>`;
   },
 
   orders() {
@@ -110,9 +112,9 @@ const screens = {
     const list = db.orders.filter(o => filter === 'all' || (filter === 'open' ? open(o) : o.status === filter)).slice().reverse();
     const tabs = [['open', 'المفتوحة'], ['out', 'مع المندوب'], ['delivered', 'الفلوس عليه'], ['collected', 'اتحصل'], ['all', 'الكل']];
     return `<div class="row">${tabs.map(([k, v]) => `<button data-act="filter" data-v="${k}" class="${filter === k ? 'go' : ''}">${v}</button>`).join('')}</div>
-    <div class="card scroll">${list.length ? `<table><tr><th>رقم</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr>${list.map(o => `<tr>
-      <td>${o.id}<br><small>${day(o.t)}<br>${TYPES[o.type]}</small></td><td>${esc(o.name)}<br><small dir="ltr">${esc(o.phone)}</small></td><td>${esc(cname(o.courier))}</td>
-      <td>${total(o)}${unpriced(o) ? '<br><small class="warn">فيه سعر ناقص</small>' : ''}</td><td class="${o.status === 'delivered' ? 'warn' : ''}">${STATUS[o.status]}</td>
+    <div class="card scroll">${list.length ? `<table id="orders"><tr><th>رقم</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr>${list.map(o => `<tr>
+      <td data-l="رقم">${o.id}<br><small>${day(o.t)}<br>${TYPES[o.type]}</small></td><td data-l="العميل">${esc(o.name)}<br><small dir="ltr">${esc(o.phone)}</small></td><td data-l="المندوب">${esc(cname(o.courier))}</td>
+      <td data-l="الإجمالي">${total(o)}${unpriced(o) ? '<br><small class="warn">فيه سعر ناقص</small>' : ''}</td><td data-l="الحالة" class="${o.status === 'delivered' ? 'warn' : ''}">${STATUS[o.status]}</td>
       <td><div class="row">
         ${o.status === 'out' ? `<button class="sm" data-act="edit" data-v="${o.id}">تعديل / الأسعار</button><button class="sm go" data-act="delivered" data-v="${o.id}">اتسلم</button><button class="sm" data-act="cancel" data-v="${o.id}">${armed === 'c' + o.id ? 'أكد الإلغاء' : 'إلغاء'}</button>` : ''}
         ${o.status === 'delivered' ? `<button class="sm go" data-act="collect" data-v="${o.id}">استلمت الفلوس</button>` : ''}
@@ -159,7 +161,7 @@ const screens = {
     return `<section class="card"><h2>النسب والأسعار</h2><div class="row"><label>نسبة الشركة من التوصيل %<input data-s="pct" inputmode="decimal" value="${s.pct}"></label><label>المكان الإضافي<input data-s="extra" inputmode="decimal" value="${s.extra}"></label></div>
       ${Object.entries(s.areas).map(([a, f]) => `<div class="row"><label>توصيل ${esc(a)}<input data-area="${esc(a)}" inputmode="decimal" value="${f}"></label><button class="sm" data-act="delArea" data-v="${esc(a)}">امسح</button></div>`).join('')}
       <div class="row"><label>منطقة جديدة<input id="newArea"></label><button data-act="addArea">ضيف</button></div></section>
-    <section class="card scroll"><h2>أسعار الأصناف المحفوظة</h2>${Object.keys(db.catalog).length ? `<table><tr><th>الصنف</th><th>من فين</th><th>شرا</th><th>بيع</th><th></th></tr>${Object.entries(db.catalog).map(([n, c]) => `<tr><td>${esc(n)}</td>${['place', 'buy', 'sell'].map(k => `<td><input data-cat="${esc(n)}" data-k="${k}" aria-label="${k}" value="${esc(c[k])}"></td>`).join('')}<td><button class="sm" data-act="delCat" data-v="${esc(n)}">امسح</button></td></tr>`).join('')}</table>` : 'هتتملي لوحدها مع كل أوردر تحفظه.'}</section>
+    <section class="card scroll"><h2>أسعار الأصناف المحفوظة</h2>${Object.keys(db.catalog).length ? `<table><tr><th>الصنف</th><th>من فين</th><th>سعر الشراء</th><th>سعر البيع</th><th></th></tr>${Object.entries(db.catalog).map(([n, c]) => `<tr><td>${esc(n)}</td>${['place', 'buy', 'sell'].map(k => `<td><input data-cat="${esc(n)}" data-k="${k}" aria-label="${k}" value="${esc(c[k])}"></td>`).join('')}<td><button class="sm" data-act="delCat" data-v="${esc(n)}">امسح</button></td></tr>`).join('')}</table>` : 'هتتملي لوحدها مع كل أوردر تحفظه.'}</section>
     <section class="card"><h2>النسخة الاحتياطية</h2><p>البيانات محفوظة على التابلت ده بس. خد نسخة كل يوم وابعتها لنفسك.</p>
       <div class="row"><button class="go" data-act="backup">نزّل نسخة</button><label>استرجاع من ملف (بيمسح الحالي ويحط الملف)<input type="file" id="restore" accept=".json,application/json"></label></div></section>`;
   }
@@ -183,7 +185,7 @@ function fillCustomer() {
   const c = db.customers[digits(draft.phone)];
   if (!c) return;
   Object.assign(draft, { name: c.name, address: c.address });
-  if (c.area in db.settings.areas) { draft.area = c.area; draft.fee = String(db.settings.areas[c.area]); }
+  if (c.area in db.settings.areas) { draft.area = c.area; if (!draft.feeEdited) draft.fee = String(db.settings.areas[c.area]); }
   ['name', 'address', 'area', 'fee'].forEach(k => { const el = document.querySelector(`[data-f="${k}"]`); if (el) el.value = draft[k]; });
 }
 
@@ -242,7 +244,7 @@ const acts = {
   saveOrder: v => saveOrder(v === 'print'),
   filter: v => { filter = v; render(); },
   edit: v => { draft = JSON.parse(JSON.stringify(byId(v))); if (!draft.items.length) draft.items = [item()]; go('new'); },
-  delivered: v => { const o = byId(v); if (unpriced(o)) return toast('اكتب أسعار الشرا والبيع الناقصة الأول'); o.status = 'delivered'; save(); render(); },
+  delivered: v => { const o = byId(v); if (unpriced(o)) return toast('اكتب سعر الشراء وسعر البيع الناقصة الأول'); o.status = 'delivered'; save(); render(); },
   collect: v => { const o = byId(v); if (o.status !== 'delivered') return; o.status = 'collected'; addLedger(o.courier, 'receive', total(o), o.id); save(); render(); },
   undo: v => { if (!confirmed('u' + v)) return; const o = byId(v);
     if (o.status === 'collected') { if (o.merchantPaid) return toast('التاجر اتدفعله خلاص'); o.status = 'delivered'; db.ledger = db.ledger.filter(l => l.order !== o.id); } else o.status = 'out';
@@ -275,6 +277,7 @@ document.addEventListener('input', e => {
   const el = e.target, ds = el.dataset;
   if (ds.f) {
     draft[ds.f] = el.value;
+    if (ds.f === 'fee') draft.feeEdited = true;
     if (ds.f === 'area') { draft.fee = String(db.settings.areas[el.value] ?? 0); $('#f-fee').value = draft.fee; }
     if (ds.f === 'phone') fillCustomer();
     totals();
@@ -308,7 +311,7 @@ document.addEventListener('change', e => {
     return;
   } else return;
   save();
-  if (!draft.id && !draft.phone) draft = newDraft();
+  if (!draft.id && !draft.phone && !draft.items.some(i => i.name)) draft = newDraft();
 });
 
 render();
