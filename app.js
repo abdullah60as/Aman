@@ -11,7 +11,7 @@ catch (e) { storageOk = false; }
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // يقبل الأرقام العربي والإنجليزي
-const digits = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').trim();
+const digits = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[,٬،\s]/g, '');
 const num = v => { const n = parseFloat(digits(v)); return Number.isFinite(n) ? n : 0; };
 const filled = v => digits(v) !== '' && Number.isFinite(Number(digits(v)));
 const r2 = n => Math.round(n * 100) / 100;
@@ -50,7 +50,7 @@ const addLedger = (c, kind, amount, order) => db.ledger.push({ id: Date.now() + 
 
 /* ===== التنقل ===== */
 const VIEWS = { new: 'أوردر جديد', orders: 'الأوردرات', couriers: 'المناديب', customers: 'العملاء', reports: 'التقارير', settings: 'الإعدادات' };
-let view = 'new', draft = newDraft(), filter = 'open', range = { from: day(Date.now()), to: day(Date.now()) }, search = '', armed = '';
+let osearch = '', view = 'new', draft = newDraft(), filter = 'open', range = { from: day(Date.now()), to: day(Date.now()) }, search = '', armed = '';
 
 function newDraft(type = 'shop') {
   return { type, phone: '', name: '', area: Object.keys(db.settings.areas)[0] || '', address: '', courier: '', note: '',
@@ -117,9 +117,11 @@ const screens = {
 
   orders() {
     const open = o => o.status === 'pending' || o.status === 'out' || o.status === 'delivered';
-    const list = db.orders.filter(o => filter === 'all' || (filter === 'open' ? open(o) : o.status === filter)).slice().reverse();
+    const q = digits(osearch).toLowerCase();
+    const list = db.orders.filter(o => filter === 'all' || (filter === 'open' ? open(o) : o.status === filter)).filter(o => !q || String(o.id) === q || o.phone.includes(q) || o.name.toLowerCase().includes(osearch.trim().toLowerCase()) || cname(o.courier).includes(osearch.trim())).slice().reverse();
     const tabs = [['open', 'المفتوحة'], ['pending', 'عندي'], ['out', 'مع المندوب'], ['delivered', 'الفلوس عليه'], ['collected', 'اتحصل'], ['all', 'الكل']];
-    return `<div class="row">${tabs.map(([k, v]) => `<button data-act="filter" data-v="${k}" class="${filter === k ? 'go' : ''}">${v}</button>`).join('')}</div>
+    return `<div class="card"><label>دور برقم الأوردر أو اسم أو تليفون العميل أو المندوب<input id="osearch" value="${esc(osearch)}"></label></div>
+    <div class="row">${tabs.map(([k, v]) => `<button data-act="filter" data-v="${k}" class="${filter === k ? 'go' : ''}">${v}</button>`).join('')}</div>
     <div class="card scroll">${list.length ? `<table id="orders"><tr><th>رقم</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr>${list.map(o => `<tr>
       <td data-l="رقم">${o.id}<br><small>${day(o.t)}<br>${TYPES[o.type]}</small></td><td data-l="العميل">${esc(o.name)}<br><small dir="ltr">${esc(o.phone)}</small></td><td data-l="المندوب">${esc(cname(o.courier))}</td>
       <td data-l="الإجمالي">${total(o)}${unpriced(o) ? '<br><small class="warn">فيه سعر ناقص</small>' : ''}</td><td data-l="الحالة" class="${o.status === 'delivered' ? 'warn' : ''}">${STATUS[o.status]}</td>
@@ -128,7 +130,7 @@ const screens = {
         ${o.status === 'pending' || o.status === 'out' ? `<button class="sm" data-act="edit" data-v="${o.id}">تعديل / الأسعار</button>` : ''}
         ${o.status === 'out' ? `<button class="sm go" data-act="delivered" data-v="${o.id}">اتسلم للعميل</button>` : ''}
         ${o.status === 'pending' || o.status === 'out' ? `<button class="sm" data-act="cancel" data-v="${o.id}">${armed === 'c' + o.id ? 'أكد الإلغاء' : 'إلغاء'}</button>` : ''}
-        ${o.status === 'delivered' ? `<button class="sm go" data-act="collect" data-v="${o.id}">استلمت الفلوس</button>` : ''}
+        ${o.status === 'delivered' ? `<input id="rc-${o.id}" class="sm" style="width:100px" inputmode="decimal" aria-label="المبلغ المستلم" value="${r2(total(o) - goodsBuy(o))}"><small>الصافي بعد ما ترجعله تمن الشراء ${goodsBuy(o)}</small><button class="sm go" data-act="collect" data-v="${o.id}">استلمت الفلوس</button>` : ''}
         ${done(o) ? `<button class="sm" data-act="undo" data-v="${o.id}">${armed === 'u' + o.id ? 'أكد الرجوع' : 'رجّعه خطوة'}</button>` : ''}
         <button class="sm" data-act="print" data-v="${o.id}">شيك العميل</button><button class="sm" data-act="slip" data-v="${o.id}">ورقة المندوب</button>
       </div></td></tr>`).join('')}</table>` : 'مفيش أوردرات هنا.'}</div>`;
@@ -156,7 +158,7 @@ const screens = {
   },
 
   reports() {
-    const os = db.orders.filter(o => done(o) && day(o.t) >= range.from && day(o.t) <= range.to);
+    const os = db.orders.filter(o => done(o) && day(o.doneAt || o.t) >= range.from && day(o.doneAt || o.t) <= range.to);
     const goods = sum(os, o => goodsSell(o) - goodsBuy(o)), comp = sum(os, companyCut);
     const merch = {};
     db.orders.filter(o => o.type === 'merchant' && done(o) && !o.merchantPaid).forEach(o => { (merch[o.merchant || 'بدون اسم'] ||= []).push(o); });
@@ -173,6 +175,7 @@ const screens = {
       ${Object.entries(s.areas).map(([a, f]) => `<div class="row"><label>توصيل ${esc(a)}<input data-area="${esc(a)}" inputmode="decimal" value="${f}"></label><button class="sm" data-act="delArea" data-v="${esc(a)}">امسح</button></div>`).join('')}
       <div class="row"><label>منطقة جديدة<input id="newArea"></label><button data-act="addArea">ضيف</button></div></section>
     <section class="card scroll"><h2>أسعار الأصناف المحفوظة (سعر الواحد)</h2>${Object.keys(db.catalog).length ? `<table><tr><th>الصنف</th><th>من فين</th><th>سعر الشراء</th><th>سعر البيع</th><th></th></tr>${Object.entries(db.catalog).map(([n, c]) => `<tr><td>${esc(n)}</td>${['place', 'buy', 'sell'].map(k => `<td><input data-cat="${esc(n)}" data-k="${k}" aria-label="${k}" value="${esc(c[k])}"></td>`).join('')}<td><button class="sm" data-act="delCat" data-v="${esc(n)}">امسح</button></td></tr>`).join('')}</table>` : 'هتتملي لوحدها مع كل أوردر تحفظه.'}</section>
+    <section class="card"><h2>ابدأ من جديد</h2><p>بيمسح الأوردرات وحركات الفلوس والعملاء. بيسيب المناديب والمناطق والأسعار. خد نسخة احتياطية الأول.</p><button data-act="reset">${armed === 'reset' ? 'أكد المسح النهائي' : 'امسح بيانات التجربة'}</button></section>
     <section class="card"><h2>النسخة الاحتياطية</h2><p>البيانات محفوظة على التابلت ده بس. خد نسخة كل يوم وابعتها لنفسك.</p>
       <div class="row"><button class="go" data-act="backup">نزّل نسخة</button><label>استرجاع من ملف (بيمسح الحالي ويحط الملف)<input type="file" id="restore" accept=".json,application/json"></label></div></section>`;
   }
@@ -256,10 +259,10 @@ const acts = {
   filter: v => { filter = v; render(); },
   edit: v => { draft = JSON.parse(JSON.stringify(byId(v))); if (!draft.items.length) draft.items = [item()]; draft.feeEdited = true; go('new'); },
   assign: v => { const id = $('#as-' + v).value; if (!id) return toast('اختار المندوب الأول'); const o = byId(v); o.courier = Number(id); o.status = 'out'; save(); render(); toast('الأوردر اتسجل على ' + cname(o.courier)); },
-  delivered: v => { const o = byId(v); if (unpriced(o)) return toast('اكتب سعر الشراء وسعر البيع الناقصة الأول'); o.status = 'delivered'; save(); render(); },
-  collect: v => { const o = byId(v); if (o.status !== 'delivered') return; o.status = 'collected'; addLedger(o.courier, 'receive', total(o), o.id); save(); render(); },
+  delivered: v => { const o = byId(v); if (unpriced(o)) return toast('اكتب سعر الشراء وسعر البيع الناقصة الأول'); o.status = 'delivered'; o.doneAt = Date.now(); save(); render(); },
+  collect: v => { const o = byId(v); if (o.status !== 'delivered') return; const amt = filled($('#rc-' + v).value) ? num($('#rc-' + v).value) : r2(total(o) - goodsBuy(o)); if (amt < 0) return toast('المبلغ غلط'); o.status = 'collected'; o.received = amt; addLedger(o.courier, 'receive', amt, o.id); save(); render(); },
   undo: v => { if (!confirmed('u' + v)) return; const o = byId(v);
-    if (o.status === 'collected') { if (o.merchantPaid) return toast('التاجر اتدفعله خلاص'); o.status = 'delivered'; db.ledger = db.ledger.filter(l => l.order !== o.id); } else o.status = 'out';
+    if (o.status === 'collected') { if (o.merchantPaid) return toast('التاجر اتدفعله خلاص'); o.status = 'delivered'; db.ledger = db.ledger.filter(l => l.order !== o.id); } else { o.status = 'out'; delete o.doneAt; }
     save(); render(); },
   cancel: v => { if (!confirmed('c' + v)) return; byId(v).status = 'cancelled'; save(); render(); },
   print: v => printOrder(byId(v), false),
@@ -277,6 +280,7 @@ const acts = {
   addArea: () => { const n = $('#newArea').value.trim(); if (!n) return; db.settings.areas[n] = 0; save(); render(); },
   delArea: v => { delete db.settings.areas[v]; save(); render(); },
   delCat: v => { delete db.catalog[v]; save(); render(); },
+  reset: () => { if (!confirmed('reset')) return; db.orders = []; db.ledger = []; db.customers = {}; db.seq = 100; save(); draft = newDraft(); toast('اتمسحت بيانات التجربة'); render(); },
   backup: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })); a.download = 'aman-backup-' + day(Date.now()) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 };
 
@@ -319,7 +323,8 @@ document.addEventListener('input', e => {
       } else it.auto = false;
     }
     totals();
-  } else if (el.id === 'search') { search = el.value; $('#custList').innerHTML = custTable(); }
+  } else if (el.id === 'osearch') { osearch = el.value; render(); const n = $('#osearch'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  else if (el.id === 'search') { search = el.value; $('#custList').innerHTML = custTable(); }
 });
 
 document.addEventListener('change', e => {
